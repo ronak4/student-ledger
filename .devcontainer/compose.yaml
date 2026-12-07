@@ -1,0 +1,7 @@
+services:
+  workspace:
+    image: mcr.microsoft.com/devcontainers/base:bookworm
+    command: sleep infinity
+    volumes:
+      - .:/workspaces/student-ledger:cached
+    network_mode: service:web

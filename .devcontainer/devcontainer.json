@@ -1,0 +1,18 @@
+{
+  "name": "Student Ledger",
+  "dockerComposeFile": ["../compose.yaml", "compose.yaml"],
+  "service": "workspace",
+  "workspaceFolder": "/workspaces/student-ledger",
+  "remoteUser": "vscode",
+  "forwardPorts": [80],
+  "portsAttributes": {
+    "80": {
+      "label": "Student Ledger",
+      "onAutoForward": "notify"
+    }
+  },
+  "otherPortsAttributes": {
+    "onAutoForward": "ignore"
+  },
+  "shutdownAction": "stopCompose"
+}

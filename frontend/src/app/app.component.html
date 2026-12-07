@@ -1,0 +1,156 @@
+<a class="skip" href="#main-content" (click)="$event.preventDefault(); main.focus()">Skip to content</a>
+<header class="app-header">
+  <div class="header-inner">
+    <a class="brand" href="#processing" aria-label="Student Ledger home">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Student Ledger</span>
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="#processing" [attr.aria-current]="screen === 'processing' ? 'page' : null">Data processing</a>
+      <a href="#report" [attr.aria-current]="screen === 'report' ? 'page' : null">Student report</a>
+    </nav>
+  </div>
+</header>
+
+<main #main id="main-content" tabindex="-1">
+  @if (screen === 'processing') {
+    <div class="page-heading">
+      <h1>Data processing</h1>
+      <p>Take student records from a generated workbook to a searchable report.</p>
+    </div>
+    <ol class="workflow" aria-label="Processing steps">
+      @for (stage of stages; track stage.operation; let position = $index) {
+        <li class="stage">
+          <div class="step-track" aria-hidden="true">
+            <span class="step-number">{{ position + 1 }}</span><span class="step-line"></span>
+          </div>
+          <h2>{{ stage.title }}</h2>
+          <p class="description">{{ stage.description }}</p>
+          <div class="stage-controls">
+            @if (stage.operation === 'generate') {
+              <label for="record-count">Number of records</label>
+              <input type="number" id="record-count" [(ngModel)]="recordCount"
+                min="1" max="2147483647" step="1" [disabled]="isActive(stage)"
+                [attr.aria-invalid]="!countValid" aria-describedby="record-count-help">
+              <p class="hint" id="record-count-help" [class.problem]="!countValid">{{ countValid ? 'Use 1,000,000 for the full test run.' : 'Enter a whole number from 1 to 2,147,483,647.' }}</p>
+            } @else {
+              <label [for]="stage.operation + '-file'">{{ stage.operation === 'convert' ? 'Excel workbook' : 'CSV file' }}</label>
+              <div class="file-control" [class.disabled]="isActive(stage)">
+                <span class="choose">Choose file</span>
+                <span class="filename" [title]="stage.file?.name || ''">{{ stage.file?.name || 'No file selected' }}</span>
+                <input type="file" [id]="stage.operation + '-file'" [accept]="stage.accept"
+                  [disabled]="isActive(stage)" (change)="selectFile(stage, $event)"
+                  [attr.aria-describedby]="stage.operation + '-help'">
+              </div>
+              <p class="hint" [id]="stage.operation + '-help'">Select {{ stage.operation === 'convert' ? 'the .xlsx from step 1.' : 'the .csv from step 2.' }}</p>
+            }
+            <button class="primary" (click)="submit(stage)"
+              [disabled]="isActive(stage) || (stage.operation === 'generate' ? !countValid : !stage.file)">
+              {{ stage.action }} <span aria-hidden="true">→</span>
+            </button>
+          </div>
+          @if (stage.job || stage.submitting || stage.error) {
+            <div class="job-result" role="status">
+              @if (statusText(stage)) {
+                <strong [class.problem]="stage.job?.status === 'FAILED'">{{ statusText(stage) }}</strong>
+              }
+              @if (stage.job?.status === 'COMPLETED' && !stage.submitting) {
+                <p>{{ stage.job!.processedRows | number }} records · {{ elapsed(stage.job!.elapsedMillis) }}</p>
+                @if (stage.job!.downloadUrl && stage.downloadLabel) {
+                  <a class="text-link" [href]="stage.job!.downloadUrl" download>{{ stage.downloadLabel }} <span aria-hidden="true">↓</span></a>
+                }
+                @if (stage.operation === 'import') {
+                  <a class="text-link" href="#report">View student report <span aria-hidden="true">→</span></a>
+                }
+              }
+              @if (stage.job?.status === 'FAILED' && !stage.submitting) {
+                <p class="problem">{{ stage.job!.error || 'Processing failed. Check the input and try again.' }}</p>
+              }
+              @if (stage.error) { <p class="problem">{{ stage.error }}</p> }
+              @if (stage.pollingError) { <button class="link-button" (click)="poll(stage)">Retry status check</button> }
+            </div>
+          }
+        </li>
+      }
+    </ol>
+  } @else {
+    <div class="page-heading">
+      <h1>Student report</h1>
+      <p>Search imported students and export the records that match your filters.</p>
+    </div>
+    <section class="report-panel" aria-label="Student report">
+      <form class="filters" (ngSubmit)="applyFilters()">
+        <div>
+          <label for="student-search">Student ID</label>
+          <input id="student-search" name="studentId" type="search" inputmode="numeric"
+            [(ngModel)]="idInput" placeholder="Enter an ID" [attr.aria-invalid]="!!filterError">
+        </div>
+        <div>
+          <label for="class-filter">Class</label>
+          <select id="class-filter" name="class" [(ngModel)]="classInput">
+            <option value="">All classes</option>
+            @for (name of classes; track name) { <option [value]="name">{{ name }}</option> }
+          </select>
+        </div>
+        <button class="primary" type="submit">Apply filters</button>
+        @if (idInput || classInput || studentId || studentClass) {
+          <button class="link-button" type="button" (click)="clearFilters()">Clear</button>
+        }
+      </form>
+      @if (filterError) { <p class="report-message problem" role="alert">{{ filterError }}</p> }
+      @if (reportLoading) { <p class="report-message" role="status">Loading students…</p> }
+      @if (reportError) {
+        <div class="report-message" role="alert"><p class="problem">{{ reportError }}</p>
+          <button class="link-button" (click)="loadReport(requestedPage)">Retry</button></div>
+      }
+      @if (report && !reportLoading) {
+        <div class="result-heading">
+          <h2>{{ report.totalElements | number }} {{ report.totalElements === 1 ? 'student' : 'students' }}</h2>
+          @if (report.totalElements) {
+            <div class="exports" aria-label="Export all matching students">
+              <span>Export</span>
+              @for (format of formats; track format) {
+                <a [href]="exportUrl(format)" [attr.aria-label]="'Download all matching students as ' + format.toUpperCase()" download>{{ format === 'xlsx' ? 'Excel' : format.toUpperCase() }}</a>
+              }
+            </div>
+          }
+        </div>
+        @if (report.content.length) {
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Student records">
+            <table>
+              <thead><tr><th scope="col">Student ID</th><th scope="col">First name</th><th scope="col">Last name</th><th scope="col">Date of birth</th><th scope="col">Class</th><th scope="col">Score</th></tr></thead>
+              <tbody>
+                @for (student of report.content; track student.studentId) {
+                  <tr><td class="numeric">{{ student.studentId }}</td><td>{{ student.firstName }}</td><td>{{ student.lastName }}</td>
+                    <td class="numeric">{{ student.dob }}</td><td>{{ student.studentClass }}</td><td class="numeric">{{ student.score }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <div class="page-size"><label for="page-size">Rows per page</label>
+              <select id="page-size" [(ngModel)]="pageSize" (ngModelChange)="loadReport(0)">
+                @for (size of [10, 25, 50, 100]; track size) { <option [ngValue]="size">{{ size }}</option> }
+              </select>
+            </div>
+            <div class="page-buttons">
+              <span>Page {{ report.page + 1 | number }} of {{ pageCount | number }}</span>
+              <button class="secondary" aria-label="Previous page" [disabled]="report.page === 0" (click)="loadReport(report.page - 1)">←</button>
+              <button class="secondary" aria-label="Next page" [disabled]="report.page + 1 >= pageCount" (click)="loadReport(report.page + 1)">→</button>
+            </div>
+          </div>
+        } @else {
+          <div class="empty-report">
+            @if (studentId || studentClass) {
+              <h3>No matching students</h3><p>Try another student ID or class.</p>
+              <button class="link-button" (click)="clearFilters()">Clear filters</button>
+            } @else {
+              <h3>No students imported yet</h3><p>Import a student CSV to populate this report.</p>
+              <a class="text-link" href="#processing">Go to data processing <span aria-hidden="true">→</span></a>
+            }
+          </div>
+        }
+      }
+    </section>
+  }
+</main>

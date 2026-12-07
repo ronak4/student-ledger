@@ -1,0 +1,42 @@
+name: Verify Student Ledger
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  full-stack:
+    name: Run the application and verify 100 students
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and start Angular, Spring Boot and PostgreSQL
+        run: docker compose up --build -d
+      - name: Check the web interface and API
+        run: |
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 2 --max-time 10 \
+            'http://127.0.0.1:4200/api/students?size=1' > /dev/null
+          curl --fail --silent --show-error http://127.0.0.1:4200/ | grep -F '<app-root>'
+      - name: Verify Excel generation, CSV conversion, database import and report
+        run: python3 scripts/verify_pipeline.py --base-url http://127.0.0.1:4200 --count 100
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 150
+      - name: Stop the test application
+        if: always()
+        run: docker compose down --volumes
+
+  tests:
+    name: Backend and browser edge cases
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Run the automated test suites
+        run: python3 scripts/run_tests.py

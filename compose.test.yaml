@@ -1,0 +1,27 @@
+services:
+  test-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: student_tests
+      POSTGRES_USER: tester
+      POSTGRES_PASSWORD: tester
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "tester", "-d", "student_tests"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+  backend-tests:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.test
+    environment:
+      STUDENT_TEST_JDBC_URL: jdbc:postgresql://test-db:5432/student_tests?user=tester&password=tester
+    depends_on:
+      test-db:
+        condition: service_healthy
+  browser-tests:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.test

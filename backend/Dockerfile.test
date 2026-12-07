@@ -1,0 +1,6 @@
+FROM maven:3.9-eclipse-temurin-17
+WORKDIR /suite
+COPY pom.xml .
+RUN mvn -B -ntp -q dependency:go-offline
+COPY src ./src
+CMD ["mvn", "-B", "-ntp", "-Dtest=*Test,*IT", "test"]

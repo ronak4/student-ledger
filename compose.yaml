@@ -1,0 +1,38 @@
+name: student-practical
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: students
+      POSTGRES_USER: students
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-students}
+    volumes:
+      - student-db:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${DB_PORT:-55432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U students -d students"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/students
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-students}
+    volumes:
+      - ${STUDENT_OUTPUT_MOUNT:-student-files}:/var/log/applications/API/dataprocessing
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${APP_PORT:-4200}:80"
+    depends_on:
+      - api
+volumes:
+  student-db:
+  student-files:
